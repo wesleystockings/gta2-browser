@@ -15,6 +15,7 @@ import { hideLanding, landingProgress, showContinue, showLanding, showLeaderboar
 import { count, initStats, startPlayClock } from './stats.js';
 import { CoopChat } from './chat.js';
 import { GamepadInput } from './gamepad.js';
+import { TouchControls, isTouchDevice } from './touch.js';
 import { CoopLobby, DISTRICTS, GANGS, LocalTransport, MODES, ServerTransport, WebRtcTransport } from './net.js';
 import { LANGS, lang as currentLang, onLangChange, registerDict, setLang, t } from './strings.js';
 import { money } from './savestate.js';
@@ -557,7 +558,8 @@ function option(param, key, fallback) {
   if (fromUrl !== null) return fromUrl;
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
-const ASPECT = option('aspect', 'gta2-port-aspect', '16:9');
+// A phone's screen is wider than 16:9, so touch devices fill the screen unless the player chose a shape.
+const ASPECT = option('aspect', 'gta2-port-aspect', isTouchDevice() ? 'auto' : '16:9');
 function chooseViewWidth(canvas) {
   const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(ASPECT);
   const rect = canvas.getBoundingClientRect();
@@ -703,6 +705,8 @@ function wireFullscreenButton() {
         await request.call(root);
         // Chromium: keep Esc for the game's menu (hold Esc to leave full screen).
         if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+        // Phones: the game is landscape (Android Chrome allows the lock in full screen).
+        if (isTouchDevice() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
       }
     } catch (err) {
       setStatus(t('shell.fullscreenUnavailable', { message: err.message || err }), true);
@@ -787,17 +791,20 @@ function syntheticKey(code) {
   return { code, key: '', repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {} };
 }
 
-// remap: the controller presses the default keys; this gives the key the player bound instead.
-function wireGamepad(handleKey, isPlaying, remap = (code) => code) {
+// remap: the controller and the touch buttons press the default keys; this gives the key the player bound instead.
+function makeKeySender(handleKey, isPlaying, remap = (code) => code) {
   const held = new Map(); // a button's key when pressed, so its release lets go of the same key
-  const send = (code, down) => {
+  return (code, down) => {
     let key = held.get(code);
     if (down || key === undefined) key = isPlaying() ? remap(code) : code;
     if (down) held.set(code, key); else held.delete(code);
     handleKey(syntheticKey(key), down);
   };
+}
+
+function wireGamepad(handleKey, isPlaying, remap = (code) => code) {
   const gamepad = new GamepadInput({
-    send,
+    send: makeKeySender(handleKey, isPlaying, remap),
     isPlaying,
     onConnect: (pad) => toast(pad.mapping === 'standard' ? t('shell.controllerConnected') : t('shell.controllerUnsupported'), pad.mapping !== 'standard'),
   });
@@ -1173,6 +1180,8 @@ async function start(getFiles, { cacheAfterStart = false, coop = null, loadSlot 
   try {
     const canvas = $('screen');
     const renderer = new Gta2Renderer(canvas);
+    // Phone screens are 3x: drawing every pixel costs a lot and shows nothing a 2x canvas does not.
+    if (isTouchDevice()) renderer.maxDpr = 2;
     const audio = new Gta2Audio();
     const storage = new SaveStorage(GAME_DIR, setStatus);
     await storage.open();
@@ -1223,7 +1232,8 @@ async function start(getFiles, { cacheAfterStart = false, coop = null, loadSlot 
     const handleKey = wireInput(Module, canvas);
     // Browsers start audio only after a user gesture (but not while the map screen pauses the game).
     let gamePaused = false;
-    for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, () => { if (!gamePaused) audio.resume(); }, true);
+    // (touchend and pointerup too: iPhones and iPads only unlock audio when a touch ends)
+    for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend']) window.addEventListener(type, () => { if (!gamePaused) audio.resume(); }, true);
     wireAudioButton(audio);
     window.addEventListener('pagehide', () => { saveRegistry(Module); storage.flush(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) storage.flush(); });
@@ -1317,9 +1327,20 @@ async function start(getFiles, { cacheAfterStart = false, coop = null, loadSlot 
       // only while playing: the game's menus take R and T as letters (the player's name)
       (!!(map.last && map.last.hasPlayer) && (radioKeys(e, down) || (!!viewKeys.handle && viewKeys.handle(e, down))));
     wireMapButtons(map);
-    window.gta2.gamepad = wireGamepad(handleKey,
-      () => !!(map.last && map.last.hasPlayer) && !map.open && !(saves && saves.open) && !(chat && chat.open) && !controls.open,
-      (code) => controls.rebound(code));
+    const isPlaying = () => !!(map.last && map.last.hasPlayer) && !map.open && !(saves && saves.open) && !(chat && chat.open) && !controls.open;
+    window.gta2.gamepad = wireGamepad(handleKey, isPlaying, (code) => controls.rebound(code));
+    if (isTouchDevice()) {
+      // On-screen controls for phones and tablets (web/touch.js), pressing the same keys as the game pad.
+      window.gta2.touch = new TouchControls({
+        send: makeKeySender(handleKey, isPlaying, (code) => controls.rebound(code)),
+        // a DOM screen with its own buttons hides them; the map and the game's menus get their own sets
+        mode: () => ((saves && saves.open) || (chat && chat.open) || controls.open ? 'hidden'
+          : map.open ? 'map' : isPlaying() ? 'play' : 'menu'),
+        coop: !!coop,
+        tools: $('tools'),
+      });
+      window.gta2.touch.start();
+    }
     if (new URLSearchParams(location.search).has('devdata')) installDevHelpers(Module);
     // Developer option (?perfbeacon=PORT): every 2 s, post frame timings to a listener on this
     // computer (for comparing browsers).

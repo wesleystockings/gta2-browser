@@ -5,6 +5,7 @@
 import { LOAD_KEY, SAVE_KEY, money, num } from './savestate.js';
 import { describe } from './saves.js';
 import { findPad, listPads, padName } from './gamepad.js';
+import { isTouchDevice } from './touch.js';
 import { lang, onLangChange, registerDict, setLang, t } from './strings.js';
 
 registerDict({
@@ -428,7 +429,7 @@ const OPTIONS = [
   { key: 'gta2-port-view-distance', label: 'ui.opt.view.label', hint: 'ui.opt.view.hint',
     choices: [['0', 'ui.opt.view.normal'], ['1', 'ui.opt.view.far'], ['2', 'ui.opt.view.farther'], ['3', 'ui.opt.view.farthest']], fallback: '0' },
   { key: 'gta2-port-aspect', label: 'ui.opt.aspect.label', hint: 'ui.opt.aspect.hint',
-    choices: [['16:9', 'ui.opt.aspect.wide'], ['auto', 'ui.opt.aspect.fill'], ['4:3', 'ui.opt.aspect.original']], fallback: '16:9' },
+    choices: [['16:9', 'ui.opt.aspect.wide'], ['auto', 'ui.opt.aspect.fill'], ['4:3', 'ui.opt.aspect.original']], fallback: isTouchDevice() ? 'auto' : '16:9' },
   { key: 'gta2-port-smooth', label: 'ui.opt.smooth.label', hint: 'ui.opt.smooth.hint',
     choices: [['1', 'ui.opt.smooth.smooth'], ['0', 'ui.opt.smooth.original']], fallback: '1' },
   { key: 'gta2-port-hud', label: 'ui.opt.hud.label', hint: 'ui.opt.hud.hint',

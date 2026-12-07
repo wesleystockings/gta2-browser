@@ -800,20 +800,41 @@ export class Gta2Map {
   wireScreen() {
     const el = this.screen;
     let drag = null;
+    // Fingers on the map: two of them pinch to zoom (and the tap that ends a pinch sets no waypoint).
+    const fingers = new Map();
+    let pinch = 0; // the distance between the two fingers last time
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        drag = null;
+        pinch = spread() || 1;
+        return;
+      }
       drag = { x: e.clientX, y: e.clientY, cx: this.view.cx, cy: this.view.cy, moved: false, button: e.button };
     });
     el.addEventListener('pointermove', (e) => {
       const r = el.getBoundingClientRect();
       this.hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size >= 2) {
+        const now = spread() || 1;
+        const [a, b] = [...fingers.values()];
+        this.zoomBy(now / pinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+        pinch = now;
+        return;
+      }
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       this.view.cx = drag.cx - dx / this.view.scale;
       this.view.cy = drag.cy - dy / this.view.scale;
     });
+    el.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); drag = null; pinch = 0; });
     el.addEventListener('pointerup', (e) => {
+      fingers.delete(e.pointerId);
+      if (fingers.size < 2) pinch = 0;
       if (drag && !drag.moved) {
         const r = el.getBoundingClientRect();
         const lx = e.clientX - r.left, ly = e.clientY - r.top;

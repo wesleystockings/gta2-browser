@@ -85,6 +85,7 @@ export class Gta2Renderer {
   /** @param {HTMLCanvasElement} canvas */
   constructor(canvas) {
     this.canvas = canvas;
+    this.maxDpr = Infinity; // the shell lowers it on phones
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error(t('ui.render.noWebgl2'));
     this.gl = gl;
@@ -125,7 +126,7 @@ export class Gta2Renderer {
 
   /** Fits a refW x 480 reference view into the canvas (letter- or pillarboxed). */
   resize(refW = REF_W) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));

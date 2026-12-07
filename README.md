@@ -14,7 +14,7 @@ from the [Internet Archive](https://archive.org/details/gta2_rockstar-classics).
 keeps it, so every visit after that starts instantly. Saves stay in your browser too, with
 export and import.
 
-Works in desktop Chrome, Edge, Firefox and Brave. Safari and phones are untested.
+Works in desktop Chrome, Edge, Firefox and Brave. Phones and tablets get on-screen touch controls (experimental, landscape; the game files still have to be downloaded in the browser, about 346 MB). Add `?touch=1` or `?touch=0` to force them on or off.
 
 ## What's in it
 
